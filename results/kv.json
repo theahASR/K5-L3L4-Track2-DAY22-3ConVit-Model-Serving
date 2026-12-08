@@ -1,11 +1,12 @@
 {
- "created": "2026-12-08T18:15:19+0700",
+ "created": "2026-12-08T20:09:56+0700",
  "engine": "llama.cpp version: 1.1.1-dev (build 13071, commit 309dc3403) built with Clang 22.1.8 for Windows x86_64",
  "machine": {
   "os": "Windows 11",
   "arch": "AMD64",
-  "python": "3.13.9",
-  "chip": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel"
+  "python": "3.13.17",
+  "chip": "AMD Ryzen 5 5625U with Radeon Graphics",
+  "ram_gb": 16.0
  },
  "ctx": 4096,
  "calc": [

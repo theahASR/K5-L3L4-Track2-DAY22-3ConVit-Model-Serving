@@ -119,6 +119,7 @@ def check_report(kv, po, qu, sw) -> None:
     rec("PASS" if not left else "FAIL", "REPORT · đã điền", "không còn ô [điền …]" if not left else f"còn {len(left)} ô: {left[:3]}")
     for sec in ("Khuyến nghị", "KV", "Thứ tự prompt", "Quant", "Knee", "Giới hạn"):
         rec("PASS" if re.search(rf"^#+ .*{sec}", t, re.M | re.I) else "FAIL", f"REPORT · mục {sec}", "")
+    plain_text = re.sub(r'[*_]+', '', t)
     nums = {n.replace(",", ".") for n in re.findall(r"\d+(?:[.,]\d+)?", t)}
 
     def appears(v: float | None, digits=(0, 1, 2, 3)) -> bool:
@@ -129,12 +130,16 @@ def check_report(kv, po, qu, sw) -> None:
     def appears_with_unit(v: float | None, unit: str, digits=(0, 1, 2, 3)) -> bool:
         if v is None:
             return False
-        return any(re.search(rf"(?<![\d.,]){re.escape(f'{v:.{d}f}')}(?![\d.,])\s*{unit}", t, re.I) for d in digits)
+        return any(re.search(rf"(?<![\d.,]){re.escape(f'{v:.{d}f}')}(?![\d.,])\s*{unit}", plain_text, re.I) for d in digits)
 
     if sw:
         ks = [c.get("knee_rate") for c in sw.get("curves", []) if c.get("knee_rate") is not None]
-        rec("PASS" if not ks or any(appears(k) for k in ks) else "FAIL", "REPORT · số knee", "REPORT có ít nhất một giá trị knee của results/sweep.json"
-            if not ks or any(appears(k) for k in ks) else f"không thấy knee nào trong {ks} ở REPORT")
+        if not ks:
+            rec("PASS", "REPORT · số knee", "không có knee đạt SLO trong results/sweep.json")
+        else:
+            found = any(appears(k) for k in ks)
+            rec("PASS" if found else "FAIL", "REPORT · số knee",
+                "REPORT có ít nhất một giá trị knee của results/sweep.json" if found else f"không thấy knee nào trong {ks} ở REPORT")
     if qu and qu.get("rows"):
         named = [r for r in qu["rows"] if r.get("model", "").replace(".gguf", "") in t]
         rec("PASS" if named else "FAIL", "REPORT · tên bản quant", "REPORT nêu tên bản quant khuyến nghị" if named else "không thấy tên file quant nào")

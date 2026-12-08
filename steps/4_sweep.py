@@ -116,7 +116,7 @@ def main():
     svgplot.lines(ROOT / "results" / "sweep.svg",
                   [{"name": f"-np {c['np']}", "pts": [(p["rate"], p["ttft_p95_s"]) for p in c["points"]]} for c in curves],
                   title=f"p95 TTFT theo tốc độ đến (open-loop, {a.prefix} prefix)", xlabel="request/giây", ylabel="p95 TTFT (s)",
-                  hline=(a.slo_ttft, f"SLO {a.slo_ttft:g} s"), marks=marks, ymax=max(a.slo_ttft * a.stop_factor, a.slo_ttft * 1.5))
+                  hline=(a.slo_ttft, f"SLO {a.slo_ttft:g} s"), marks=marks)
     save("sweep.json", stamp(f"llama.cpp {version()}", model=Path(model).name, slo={"ttft_p95_s": a.slo_ttft, "itl_s": a.slo_itl},
                              load={"kind": "open-loop poisson", "burstiness": a.burstiness, "n_per_rate": a.n, "n_predict": a.n_predict,
                                    "ignore_eos": True, "prefix": a.prefix, "seed": a.seed}, rates=rates, curves=curves))

@@ -36,19 +36,24 @@ def machine() -> dict:
             if gpu.returncode == 0 and gpu.stdout.strip():
                 info["gpu"] = gpu.stdout.strip().splitlines()[0]
         elif platform.system() == "Windows":
-            ps = subprocess.run(
+            import ctypes
+            import winreg
+
+            info["chip"] = platform.processor()
+            try:
+                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+                    info["chip"] = winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
+            except OSError:
+                pass
+            ram_kib = ctypes.c_ulonglong()
+            if ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(ram_kib)):
+                info["ram_gb"] = round(ram_kib.value / 2**20, 1)
+            gpu = subprocess.run(
                 ["powershell", "-NoProfile", "-Command",
-                 "$cpu=(Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name); "
-                 "$ram=([math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB,1)).ToString('0.0',[Globalization.CultureInfo]::InvariantCulture); "
-                 "$gpu=(Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) -join ', '; "
-                 "Write-Output ($cpu + '|' + $ram + '|' + $gpu)"],
+                 "(Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) -join ', '"],
                 capture_output=True, text=True, timeout=10)
-            if ps.returncode == 0 and ps.stdout.strip():
-                cpu, ram, *gpu = ps.stdout.strip().split("|", 2)
-                info["chip"] = cpu.strip()
-                info["ram_gb"] = float(ram)
-                if gpu and gpu[0].strip():
-                    info["gpu"] = gpu[0].strip()
+            if gpu.returncode == 0 and gpu.stdout.strip():
+                info["gpu"] = gpu.stdout.strip()
         else:
             info["chip"] = platform.processor()
     except Exception:  # noqa: BLE001 - metadata is best effort
