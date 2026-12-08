@@ -35,6 +35,20 @@ def machine() -> dict:
             gpu = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"], capture_output=True, text=True)
             if gpu.returncode == 0 and gpu.stdout.strip():
                 info["gpu"] = gpu.stdout.strip().splitlines()[0]
+        elif platform.system() == "Windows":
+            ps = subprocess.run(
+                ["powershell", "-NoProfile", "-Command",
+                 "$cpu=(Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name); "
+                 "$ram=([math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB,1)).ToString('0.0',[Globalization.CultureInfo]::InvariantCulture); "
+                 "$gpu=(Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) -join ', '; "
+                 "Write-Output ($cpu + '|' + $ram + '|' + $gpu)"],
+                capture_output=True, text=True, timeout=10)
+            if ps.returncode == 0 and ps.stdout.strip():
+                cpu, ram, *gpu = ps.stdout.strip().split("|", 2)
+                info["chip"] = cpu.strip()
+                info["ram_gb"] = float(ram)
+                if gpu and gpu[0].strip():
+                    info["gpu"] = gpu[0].strip()
         else:
             info["chip"] = platform.processor()
     except Exception:  # noqa: BLE001 - metadata is best effort

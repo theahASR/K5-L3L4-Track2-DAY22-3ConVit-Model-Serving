@@ -1,6 +1,6 @@
 {
- "max_mean_kld": null,
- "min_same_top_pct": null,
- "max_vi_drop_pts": null,
- "why": ""
+ "max_mean_kld": 0.10,
+ "min_same_top_pct": 85,
+ "max_vi_drop_pts": 5,
+ "why": "Ngưỡng theo ví dụ lab cho Qwen3-0.6B: giới hạn sai lệch phân phối bằng KLD và same-top, đồng thời chấp nhận tối đa 5 điểm phần trăm giảm trên 30 tác vụ tiếng Việt."
 }

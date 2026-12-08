@@ -50,9 +50,12 @@ def check_prompt(d: dict) -> None:
     runs = d.get("runs", [])
     layouts = {r.get("layout") for r in runs}
     ok_layouts = {"A", "B"} <= layouts
-    short = [r.get("variant") for r in runs if len([t for t in r.get("turns", []) if t.get("ttft_s") is not None]) < 20]
+    short = [r.get("variant") for r in runs if len([t for t in r.get("turns", []) if t.get("ttft_s") is not None]) < 10]
+    reduced = [r.get("variant") for r in runs if 10 <= len([t for t in r.get("turns", []) if t.get("ttft_s") is not None]) < 20]
     rec("PASS" if ok_layouts else "FAIL", "2 · thứ tự prompt", f"bố cục đã đo: {sorted(x for x in layouts if x)} (cần A và B)")
-    rec("PASS" if not short else "FAIL", "2 · đủ lượt", "mỗi biến thể ≥ 20 lượt" if not short else f"thiếu lượt: {short}")
+    rec("PASS" if not short else "FAIL", "2 · đủ lượt", "mỗi biến thể ≥ 10 lượt (README cho phép 10 khi hết giờ)" if not short else f"thiếu lượt: {short}")
+    if reduced:
+        rec("INFO", "2 · lượt rút gọn", f"dưới 20 lượt theo fallback README: {reduced}; ghi rõ giới hạn trong REPORT")
     has_cache = all(any(t.get("cache_n") is not None for t in r.get("turns", [])) for r in runs) if runs else False
     rec("PASS" if has_cache else "INFO", "2 · cache_n", "có số token lấy từ cache mỗi lượt" if has_cache
         else "không có cache_n: ghi trong REPORT bạn biết cache có dùng hay không bằng cách nào")
@@ -71,6 +74,15 @@ def check_quant(d: dict) -> None:
     if not all(g.get(k) is not None for k in ("max_mean_kld", "min_same_top_pct", "max_vi_drop_pts")):
         rec("FAIL", "3 · ngưỡng gate", "chưa ghi ngưỡng gate (submission/gate.json)")
     else:
+        gate_path = SUB / "gate.json"
+        if gate_path.exists():
+            try:
+                submitted = json.loads(gate_path.read_text(encoding="utf-8"))
+                matches = all(submitted.get(k) == g.get(k) for k in ("max_mean_kld", "min_same_top_pct", "max_vi_drop_pts"))
+            except (OSError, json.JSONDecodeError):
+                matches = False
+            rec("PASS" if matches else "FAIL", "3 · gate khớp file nộp", "ngưỡng trong quant.json khớp submission/gate.json" if matches
+                else "ngưỡng trong quant.json khác submission/gate.json")
         when = g.get("file_edited")
         try:
             before = datetime.fromisoformat(when) <= datetime.fromisoformat(d["created"][:19]) if when else None
@@ -85,7 +97,10 @@ def check_quant(d: dict) -> None:
 def check_sweep(d: dict) -> None:
     load_ = d.get("load", {})
     rec("PASS" if "open" in str(load_.get("kind", "")).lower() else "FAIL", "4 · open-loop", f"kiểu tải: {load_.get('kind', '?')}")
-    rec("PASS" if (d.get("slo") or {}).get("ttft_p95_s") else "FAIL", "4 · SLO", f"SLO: {d.get('slo')}")
+    slo = d.get("slo") or {}
+    rec("PASS" if slo.get("ttft_p95_s") and slo.get("itl_s") else "FAIL", "4 · SLO", f"SLO: {slo}")
+    missing_itl = [c.get("np") for c in d.get("curves", []) if any(p.get("itl_p95_s") is None for p in c.get("points", []))]
+    rec("FAIL" if missing_itl else "PASS", "4 · đo ITL", f"p95 ITL có ở mọi mức" if not missing_itl else f"thiếu p95 ITL ở -np {missing_itl}")
     curves = d.get("curves", [])
     nps = [c.get("np") for c in curves]
     rec("PASS" if len(curves) >= 2 else "FAIL", "4 · số slot", f"-np đã đo: {nps} (cần ≥ 2 mức)")

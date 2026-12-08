@@ -11,7 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from servekit import kv, load, prompts  # noqa: E402
+from servekit import kv, load, prompts, server  # noqa: E402
 from servekit.client import complete  # noqa: E402
 
 CFG = ROOT / "data" / "configs"
@@ -65,6 +65,77 @@ def test_parse_server_log_empty():
     assert kv.parse_server_log("nothing here") == {}
 
 
+@pytest.mark.skipif(server.os.name != "nt", reason="Windows-specific executable suffix")
+def test_find_binary_uses_exe_suffix_on_windows(tmp_path, monkeypatch):
+    binary = tmp_path / "llama-quantize.exe"
+    binary.touch()
+    monkeypatch.setenv("LLAMA_BIN_DIR", str(tmp_path))
+    monkeypatch.setattr(server.os, "name", "nt")
+    assert server.find("llama-quantize") == str(binary)
+
+
+@pytest.mark.skipif(server.os.name != "nt", reason="Windows-specific process shutdown")
+def test_server_shutdown_uses_terminate_on_windows(tmp_path, monkeypatch):
+    class FakeProcess:
+        def __init__(self):
+            self.terminated = False
+            self.waited = False
+
+        def poll(self):
+            return None
+
+        def terminate(self):
+            self.terminated = True
+
+        def send_signal(self, sig):
+            raise AssertionError("Windows must not send SIGINT via Popen.send_signal")
+
+        def wait(self, timeout):
+            self.waited = True
+
+        def kill(self):
+            raise AssertionError("process should exit after terminate")
+
+    proc = FakeProcess()
+    healthy_states = iter((False, True))
+    monkeypatch.setattr(server, "find", lambda binary: f"{binary}.exe")
+    monkeypatch.setattr(server.subprocess, "Popen", lambda *a, **kw: proc)
+    monkeypatch.setattr(server, "healthy", lambda url: next(healthy_states))
+    with server.llama_server("model.gguf", log=tmp_path / "server.log"):
+        pass
+    assert proc.terminated and proc.waited
+
+
+def test_server_shutdown_does_not_signal_exited_process(tmp_path, monkeypatch):
+    class ExitedProcess:
+        def __init__(self):
+            self.waited = False
+
+        def poll(self):
+            return 0
+
+        def terminate(self):
+            raise AssertionError("already exited")
+
+        def send_signal(self, sig):
+            raise AssertionError("already exited")
+
+        def wait(self, timeout):
+            self.waited = True
+
+        def kill(self):
+            raise AssertionError("already exited")
+
+    proc = ExitedProcess()
+    healthy_states = iter((False, True))
+    monkeypatch.setattr(server, "find", lambda binary: f"{binary}.exe")
+    monkeypatch.setattr(server.subprocess, "Popen", lambda *a, **kw: proc)
+    monkeypatch.setattr(server, "healthy", lambda url: next(healthy_states))
+    with server.llama_server("model.gguf", log=tmp_path / "server.log"):
+        pass
+    assert proc.waited
+
+
 # ---------------------------------------------------------------- load generator maths
 def test_arrivals_poisson_mean_and_determinism():
     a = load.arrivals(2.0, 4000, seed=1)
@@ -97,6 +168,15 @@ def test_knee_stops_at_first_miss():
     assert load.knee([{"rate": 0.1, "ttft_p95_s": 0.4, "n_err": 2}], 2.0) is None
     # an overloaded level whose short run still shows a low p95 is not the knee
     assert load.knee([{"rate": 1, "ttft_p95_s": 0.5, "stable": True}, {"rate": 2, "ttft_p95_s": 1.5, "stable": False}], 2.0) == 1
+
+
+def test_knee_honors_itl_slo_when_requested():
+    pts = [
+        {"rate": 0.1, "ttft_p95_s": 0.5, "itl_p95_s": 0.05, "stable": True},
+        {"rate": 0.2, "ttft_p95_s": 0.8, "itl_p95_s": 0.12, "stable": True},
+        {"rate": 0.3, "ttft_p95_s": 0.9, "itl_p95_s": 0.06, "stable": True},
+    ]
+    assert load.knee(pts, 2.0, slo_itl=0.1) == 0.1
 
 
 def test_summarize_flags_a_growing_queue():
