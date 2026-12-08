@@ -126,6 +126,11 @@ def check_report(kv, po, qu, sw) -> None:
             return False
         return any(f"{v:.{d}f}" in nums for d in digits)
 
+    def appears_with_unit(v: float | None, unit: str, digits=(0, 1, 2, 3)) -> bool:
+        if v is None:
+            return False
+        return any(re.search(rf"(?<![\d.,]){re.escape(f'{v:.{d}f}')}(?![\d.,])\s*{unit}", t, re.I) for d in digits)
+
     if sw:
         ks = [c.get("knee_rate") for c in sw.get("curves", []) if c.get("knee_rate") is not None]
         rec("PASS" if not ks or any(appears(k) for k in ks) else "FAIL", "REPORT · số knee", "REPORT có ít nhất một giá trị knee của results/sweep.json"
@@ -151,7 +156,7 @@ def check_report(kv, po, qu, sw) -> None:
                 rec("PASS", "REPORT · gate", "khuyến nghị không lấy bản trượt gate làm mặc định (hoặc nói rõ là trượt)")
     if po and po.get("runs"):
         med = [r.get("ttft_median_s") for r in po["runs"]]
-        ms_ok = any(appears(m * 1000, (0,)) or appears(m, (1, 2)) for m in med if m)
+        ms_ok = any(appears_with_unit(m * 1000, "ms", (0,)) for m in med if m)
         rec("PASS" if ms_ok else "FAIL", "REPORT · số TTFT", "REPORT có TTFT trung vị khớp results/prompt_order.json" if ms_ok else f"không thấy TTFT trung vị {[round(m * 1000) for m in med if m]} ms")
 
 
